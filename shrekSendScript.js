@@ -1,28 +1,69 @@
-async function enviarScript(scriptText){
-	const lines = scriptText.split(/[\n\t]+/).map(line => line.trim()).filter(line => line);
-	main = document.querySelector("#main"),
-	textarea = main.querySelector(`div[contenteditable="true"]`)
-	
-	if(!textarea) throw new Error("Não há uma conversa aberta")
-	
-	for(const line of lines){
-		console.log(line)
-	
-		textarea.focus();
-		document.execCommand('insertText', false, line);
-		textarea.dispatchEvent(new Event('change', {bubbles: true}));
-	
-		setTimeout(() => {
-			(main.querySelector(`[data-testid="send"]`) || main.querySelector(`[data-icon="send"]`)).click();
-		}, 100);
-		
-		if(lines.indexOf(line) !== lines.length - 1) await new Promise(resolve => setTimeout(resolve, 250));
-	}
-	
-	return lines.length;
+async function enviarScript(scriptText) {
+    const main = document.querySelector("#main");
+    if (!main) throw new Error("Abre primeiro a conversa.");
+
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    const linhas = scriptText
+        .split(/[\n\t]+/)
+        .map(linha => linha.trim())
+        .filter(Boolean);
+
+    const obterCaixa = () =>
+        main.querySelector('footer [contenteditable="true"][role="textbox"]') ||
+        main.querySelector('footer [contenteditable="true"]');
+
+    const obterBotao = () =>
+        main.querySelector('[data-testid="send"]') ||
+        main.querySelector('button[aria-label="Enviar"]') ||
+        main.querySelector('button[aria-label="Send"]');
+
+    for (let i = 0; i < linhas.length; i++) {
+        const caixa = obterCaixa();
+        if (!caixa) throw new Error("Caixa de mensagem não encontrada.");
+
+        caixa.focus();
+        document.execCommand("insertText", false, linhas[i]);
+        caixa.dispatchEvent(new InputEvent("input", {
+            bubbles: true,
+            inputType: "insertText",
+            data: linhas[i]
+        }));
+
+        await sleep(500);
+
+        const botao = obterBotao();
+        if (!botao || botao.disabled) {
+            throw new Error("Não encontrei o botão Enviar. Parei na mensagem " + (i + 1));
+        }
+
+        botao.click();
+
+        let enviado = false;
+
+        for (let tentativa = 0; tentativa < 40; tentativa++) {
+            await sleep(250);
+            const caixaAtual = obterCaixa();
+
+            if (caixaAtual && caixaAtual.innerText.trim() === "") {
+                enviado = true;
+                break;
+            }
+        }
+
+        if (!enviado) {
+            throw new Error("Não foi possível confirmar a mensagem " + (i + 1));
+        }
+
+        console.log("Enviada " + (i + 1) + "/" + linhas.length);
+        await sleep(1000);
+    }
+
+    console.log("Envio concluído!");
 }
 
 enviarScript(`
+
 SHREK
 
 Written by
